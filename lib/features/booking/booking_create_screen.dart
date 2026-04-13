@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:intl/intl.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import '../../core/api_client.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../models/room.dart';
+import '../../models/user.dart';
+import '../my_bookings/my_bookings_screen.dart';
+import '../users/users_provider.dart';
 
 class BookingCreateScreen extends ConsumerStatefulWidget {
   final Room room;
@@ -20,15 +24,31 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
   TimeOfDay? _startTime;
   TimeOfDay? _endTime;
   bool _isLoading = false;
+  bool _isDateFormatInitialized = false;
+  final Set<String> _selectedParticipants = {};
 
   @override
   void initState() {
     super.initState();
+    _initializeDateFormatting();
     _selectedDay = DateTime(
       DateTime.now().year,
       DateTime.now().month,
       DateTime.now().day,
     );
+  }
+
+  Future<void> _initializeDateFormatting() async {
+    try {
+      await initializeDateFormatting('ru_RU', null);
+    } catch (e) {
+      // Если уже инициализировано, игнорируем ошибку
+    }
+    if (mounted) {
+      setState(() {
+        _isDateFormatInitialized = true;
+      });
+    }
   }
 
   DateTime? get startDateTime {
@@ -56,6 +76,10 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
   bool get isValidTime {
     if (startDateTime == null || endDateTime == null) return false;
     return endDateTime!.isAfter(startDateTime!);
+  }
+
+  int get maxParticipants {
+    return widget.room.capacity - 1; // Минус организатор
   }
 
   Future<void> _selectStartTime() async {
@@ -114,11 +138,12 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
         "roomId": widget.room.id,
         "startTime": startDateTime!.toIso8601String(),
         "endTime": endDateTime!.toIso8601String(),
-        "participants": [],
+        "participants": _selectedParticipants.toList(),
       });
 
       if (mounted) {
         _showMessage('✅ Бронирование успешно создано!');
+        ref.invalidate(myBookingsProvider);
         Navigator.pop(context);
       }
     } catch (e) {
@@ -146,8 +171,151 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
     );
   }
 
+  Future<void> _showParticipantsDialog() async {
+    final usersAsync = ref.read(usersProvider);
+    
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: Row(
+              children: [
+                const Text('Выберите участников'),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryBlue.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${_selectedParticipants.length}/$maxParticipants',
+                    style: TextStyle(
+                      color: AppTheme.primaryBlue,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: 400,
+              child: usersAsync.when(
+                data: (users) {
+                  // Фильтруем текущего пользователя
+                  final availableUsers = users.where((u) {
+                    // Здесь можно добавить фильтрацию текущего пользователя
+                    return true;
+                  }).toList();
+
+                  if (availableUsers.isEmpty) {
+                    return const Center(
+                      child: Text('Нет доступных пользователей'),
+                    );
+                  }
+
+                  return ListView.builder(
+                    itemCount: availableUsers.length,
+                    itemBuilder: (context, index) {
+                      final user = availableUsers[index];
+                      final isSelected = _selectedParticipants.contains(user.id);
+                      final canSelect = isSelected || _selectedParticipants.length < maxParticipants;
+                      
+                      return CheckboxListTile(
+                        value: isSelected,
+                        onChanged: canSelect
+                            ? (value) {
+                                setDialogState(() {
+                                  if (value == true) {
+                                    _selectedParticipants.add(user.id);
+                                  } else {
+                                    _selectedParticipants.remove(user.id);
+                                  }
+                                });
+                                setState(() {});
+                              }
+                            : null,
+                        title: Text(user.name ?? 'Без имени'),
+                        subtitle: Text(user.email),
+                        secondary: CircleAvatar(
+                          backgroundColor: AppTheme.primaryBlue.withOpacity(0.1),
+                          child: Text(
+                            user.name?.isNotEmpty == true
+                                ? user.name![0].toUpperCase()
+                                : '?',
+                            style: TextStyle(
+                              color: AppTheme.primaryBlue,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+                loading: () => const Center(
+                  child: CircularProgressIndicator(),
+                ),
+                error: (error, _) => Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.error_outline,
+                        color: AppTheme.accentRed,
+                        size: 48,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Ошибка загрузки пользователей',
+                        style: TextStyle(color: AppTheme.greyText),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        error.toString(),
+                        style: TextStyle(fontSize: 12, color: AppTheme.greyText),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(
+                  'Отмена',
+                  style: TextStyle(color: AppTheme.greyText),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Готово'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (!_isDateFormatInitialized) {
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -363,6 +531,64 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
                     ),
                   ),
                 ],
+                
+                // Секция выбора участников
+                const SizedBox(height: 24),
+                const Text(
+                  'Участники',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.darkGrey,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Максимум участников: ${widget.room.capacity} (включая вас)',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppTheme.greyText,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                
+                // Кнопка добавления участников
+                OutlinedButton.icon(
+                  onPressed: _showParticipantsDialog,
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: Text(
+                    _selectedParticipants.isEmpty 
+                        ? 'Добавить участников'
+                        : 'Выбрано участников: ${_selectedParticipants.length}',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+                
+                // Превью выбранных участников
+                if (_selectedParticipants.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryBlue.withOpacity(0.05),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: _SelectedParticipantsPreview(
+                      participantIds: _selectedParticipants.toList(),
+                      onRemove: (userId) {
+                        setState(() {
+                          _selectedParticipants.remove(userId);
+                        });
+                      },
+                    ),
+                  ),
+                ],
+
                 const SizedBox(height: 32),
                 SizedBox(
                   width: double.infinity,
@@ -389,6 +615,86 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SelectedParticipantsPreview extends ConsumerWidget {
+  final List<String> participantIds;
+  final Function(String) onRemove;
+
+  const _SelectedParticipantsPreview({
+    required this.participantIds,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final usersAsync = ref.watch(usersProvider);
+
+    return usersAsync.when(
+      data: (users) {
+        final selectedUsers = users.where((u) => participantIds.contains(u.id)).toList();
+        
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: selectedUsers.map((user) {
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryBlue.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircleAvatar(
+                    radius: 12,
+                    backgroundColor: AppTheme.primaryBlue,
+                    child: Text(
+                      user.name?.isNotEmpty == true
+                          ? user.name![0].toUpperCase()
+                          : '?',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    user.name ?? user.email,
+                    style: TextStyle(
+                      color: AppTheme.primaryBlue,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  InkWell(
+                    onTap: () => onRemove(user.id),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Icon(
+                      Icons.close,
+                      size: 16,
+                      color: AppTheme.accentRed,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
+        );
+      },
+      loading: () => const Center(
+        child: CircularProgressIndicator(),
+      ),
+      error: (error, _) => Text(
+        'Ошибка загрузки',
+        style: TextStyle(color: AppTheme.accentRed),
       ),
     );
   }

@@ -36,15 +36,29 @@ class MyBookingsScreen extends ConsumerStatefulWidget {
 class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   bool _isCancelling = false;
   bool _isInitialized = false;
+  String? _currentUserId;
 
   @override
   void initState() {
     super.initState();
     _initializeDateFormatting();
+    _loadCurrentUserId();  // Добавьте вызов
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.invalidate(myBookingsProvider);
     });
+  }
+
+  Future<void> _loadCurrentUserId() async {
+    final api = ref.read(apiClientProvider);
+    try {
+      final userData = await api.get('/auth/me');
+      setState(() {
+        _currentUserId = userData['id'];
+      });
+    } catch (e) {
+      print('Error loading user id: $e');
+    }
   }
 
   Future<void> _initializeDateFormatting() async {
@@ -241,6 +255,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
                                 booking: booking,
                                 onCancel: () => _cancelBooking(booking.id),
                                 isCancelling: _isCancelling,
+                                currentUserId: _currentUserId, 
                               )),
                           const SizedBox(height: 8),
                         ],
@@ -321,16 +336,19 @@ class _BookingCard extends StatelessWidget {
   final Booking booking;
   final VoidCallback onCancel;
   final bool isCancelling;
+  final String? currentUserId;  // Добавляем ID текущего пользователя
 
   const _BookingCard({
     required this.booking,
     required this.onCancel,
     required this.isCancelling,
+    this.currentUserId,
   });
 
   @override
   Widget build(BuildContext context) {
     final isPast = booking.startTime.isBefore(DateTime.now());
+    final isCreator = currentUserId != null && booking.userId == currentUserId;
     
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -373,15 +391,39 @@ class _BookingCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          booking.room?.name ?? 'Комната',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: isPast ? AppTheme.greyText : AppTheme.darkGrey,
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                booking.room?.name ?? 'Комната',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: isPast ? AppTheme.greyText : AppTheme.darkGrey,
+                                ),
+                              ),
+                            ),
+                            // Бейдж роли
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: isCreator 
+                                    ? AppTheme.accentGreen.withOpacity(0.15)
+                                    : AppTheme.accentOrange.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                isCreator ? 'Организатор' : 'Участник',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: isCreator ? AppTheme.accentGreen : AppTheme.accentOrange,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 4),
                         Text(
                           booking.formattedDate,
                           style: TextStyle(
@@ -389,10 +431,22 @@ class _BookingCard extends StatelessWidget {
                             color: AppTheme.greyText,
                           ),
                         ),
+                        // Показываем организатора если текущий пользователь не создатель
+                        if (!isCreator && booking.creator != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Организатор: ${booking.creator!.name ?? booking.creator!.email}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.greyText,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  if (!isPast)
+                  // Кнопка отмены только для создателя
+                  if (!isPast && isCreator)
                     IconButton(
                       onPressed: isCancelling ? null : onCancel,
                       icon: isCancelling
@@ -462,6 +516,88 @@ class _BookingCard extends StatelessWidget {
                   ],
                 ),
               ),
+              
+              // Список участников
+              if (booking.participants.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    // Организатор
+                    if (booking.creator != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppTheme.accentGreen.withOpacity(0.08),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppTheme.accentGreen.withOpacity(0.3),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.star,
+                              size: 14,
+                              color: AppTheme.accentGreen,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              booking.creator!.name ?? booking.creator!.email,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.accentGreen,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    // Участники
+                    ...booking.participants.map((participant) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryBlue.withOpacity(0.08),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppTheme.primaryBlue.withOpacity(0.2),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 20,
+                              height: 20,
+                              decoration: BoxDecoration(
+                                color: AppTheme.primaryBlue.withOpacity(0.15),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.person_outline,
+                                size: 12,
+                                color: AppTheme.primaryBlue,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              participant.user.name ?? participant.user.email,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.primaryBlue,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

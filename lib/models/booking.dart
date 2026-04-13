@@ -26,6 +26,7 @@ class Booking {
   final DateTime startTime;
   final DateTime endTime;
   final Room? room;
+  final User? creator;  // Добавляем информацию о создателе
   final List<BookingParticipant> participants;
   final DateTime createdAt;
 
@@ -36,12 +37,13 @@ class Booking {
     required this.startTime,
     required this.endTime,
     this.room,
+    this.creator,
     this.participants = const [],
     required this.createdAt,
   });
 
   factory Booking.fromJson(Map<String, dynamic> json) {
-    print('Parsing booking: $json'); // Для отладки
+    print('Parsing booking: $json');
     
     return Booking(
       id: json['id']?.toString() ?? '',
@@ -50,6 +52,7 @@ class Booking {
       startTime: DateTime.parse(json['startTime'] as String),
       endTime: DateTime.parse(json['endTime'] as String),
       room: json['room'] != null ? Room.fromJson(json['room'] as Map<String, dynamic>) : null,
+      creator: json['user'] != null ? User.fromJson(json['user'] as Map<String, dynamic>) : null,
       participants: json['participants'] != null
           ? (json['participants'] as List)
               .map((e) => BookingParticipant.fromJson(e as Map<String, dynamic>))
@@ -71,5 +74,10 @@ class Booking {
 
   String _formatTime(DateTime time) {
     return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+  }
+  
+  // Проверка, является ли текущий пользователь создателем
+  bool isCreator(String currentUserId) {
+    return userId == currentUserId;
   }
 }
