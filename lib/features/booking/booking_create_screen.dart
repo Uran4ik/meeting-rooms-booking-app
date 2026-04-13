@@ -79,7 +79,7 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
   }
 
   int get maxParticipants {
-    return widget.room.capacity - 1; // Минус организатор
+    return widget.room.capacity - 1;
   }
 
   Future<void> _selectStartTime() async {
@@ -208,9 +208,7 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
               height: 400,
               child: usersAsync.when(
                 data: (users) {
-                  // Фильтруем текущего пользователя
                   final availableUsers = users.where((u) {
-                    // Здесь можно добавить фильтрацию текущего пользователя
                     return true;
                   }).toList();
 
@@ -241,13 +239,13 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
                                 setState(() {});
                               }
                             : null,
-                        title: Text(user.name ?? 'Без имени'),
+                        title: Text(user.name.isNotEmpty ? user.name : 'Без имени'),
                         subtitle: Text(user.email),
                         secondary: CircleAvatar(
                           backgroundColor: AppTheme.primaryBlue.withOpacity(0.1),
                           child: Text(
-                            user.name?.isNotEmpty == true
-                                ? user.name![0].toUpperCase()
+                            user.name.isNotEmpty
+                                ? user.name[0].toUpperCase()
                                 : '?',
                             style: TextStyle(
                               color: AppTheme.primaryBlue,
@@ -319,11 +317,46 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
+          // ✅ ИСПРАВЛЕННЫЙ SliverAppBar
           SliverAppBar(
             pinned: true,
-            expandedHeight: 200,
+            expandedHeight: 180, // Уменьшил высоту
+            collapsedHeight: 70,
             flexibleSpace: FlexibleSpaceBar(
-              title: Text(widget.room.name),
+              centerTitle: false,
+              titlePadding: const EdgeInsets.only(left: 20, bottom: 16),
+              title: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.room.name,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.people_outline,
+                        color: Colors.white70,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Вместимость: ${widget.room.capacity} чел.',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
               background: Container(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -332,54 +365,47 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
                     end: Alignment.bottomRight,
                   ),
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.people_outline,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Вместимость: ${widget.room.capacity} человек',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (widget.room.description != null) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              widget.room.description!,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
           ),
+          // Остальной код без изменений...
           SliverPadding(
             padding: const EdgeInsets.all(20),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
+                // Если есть описание комнаты, показываем его
+                if (widget.room.description != null && widget.room.description!.isNotEmpty) ...[
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    margin: const EdgeInsets.only(bottom: 20),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryBlue.withOpacity(0.05),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppTheme.primaryBlue.withOpacity(0.2),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          color: AppTheme.primaryBlue,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            widget.room.description!,
+                            style: TextStyle(
+                              color: AppTheme.darkGrey,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -532,7 +558,6 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
                   ),
                 ],
                 
-                // Секция выбора участников
                 const SizedBox(height: 24),
                 const Text(
                   'Участники',
@@ -552,7 +577,6 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
                 ),
                 const SizedBox(height: 16),
                 
-                // Кнопка добавления участников
                 OutlinedButton.icon(
                   onPressed: _showParticipantsDialog,
                   icon: const Icon(Icons.person_add_alt_1),
@@ -569,7 +593,6 @@ class _BookingCreateScreenState extends ConsumerState<BookingCreateScreen> {
                   ),
                 ),
                 
-                // Превью выбранных участников
                 if (_selectedParticipants.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   Container(
@@ -654,8 +677,8 @@ class _SelectedParticipantsPreview extends ConsumerWidget {
                     radius: 12,
                     backgroundColor: AppTheme.primaryBlue,
                     child: Text(
-                      user.name?.isNotEmpty == true
-                          ? user.name![0].toUpperCase()
+                      user.name.isNotEmpty
+                          ? user.name[0].toUpperCase()
                           : '?',
                       style: const TextStyle(
                         color: Colors.white,
@@ -666,7 +689,7 @@ class _SelectedParticipantsPreview extends ConsumerWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    user.name ?? user.email,
+                    user.name.isNotEmpty ? user.name : user.email,
                     style: TextStyle(
                       color: AppTheme.primaryBlue,
                       fontSize: 14,

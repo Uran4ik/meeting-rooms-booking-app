@@ -1,17 +1,16 @@
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'dart:io';  // ✅ Добавьте этот импорт
+import 'dart:io';  
 
 class ApiClient {
-  // ✅ Автоматически определяем правильный URL в зависимости от платформы
   static String get baseUrl {
     if (Platform.isAndroid) {
-      return "http://10.0.2.2:5000/api";  // Для Android эмулятора
+      return "http://10.0.2.2:5000/api";  
     } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      return "http://localhost:5000/api";  // Для десктопа
+      return "http://localhost:5000/api"; 
     } else {
-      return "http://localhost:5000/api";  // Для iOS и web
+      return "http://localhost:5000/api"; 
     }
   }
   
@@ -23,7 +22,7 @@ class ApiClient {
 
   Future<dynamic> post(String endpoint, Map<String, dynamic> body) async {
     final token = await getToken();
-    print('POST $baseUrl$endpoint');  // Для отладки
+    print('POST $baseUrl$endpoint'); 
     print('Body: $body');
     
     final res = await http.post(
@@ -50,7 +49,21 @@ class ApiClient {
     );
     return _handleResponse(res);
   }
-
+ Future<dynamic> put(String endpoint, Map<String, dynamic> body) async {
+    final token = await getToken();
+    print('PUT $baseUrl$endpoint');
+    print('Body: $body');
+    
+    final res = await http.put(
+      Uri.parse('$baseUrl$endpoint'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode(body),
+    );
+    return _handleResponse(res);
+  }
   Future<dynamic> delete(String endpoint) async {
     final token = await getToken();
     print('DELETE $baseUrl$endpoint');  // Для отладки

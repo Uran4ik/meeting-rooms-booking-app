@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'features/rooms/rooms_screen.dart';
 import 'features/my_bookings/my_bookings_screen.dart';
+import 'features/profile/profile_screen.dart';
 import 'core/theme.dart';
 
 class MainScreen extends StatefulWidget {
@@ -16,6 +17,7 @@ class _MainScreenState extends State<MainScreen> {
   final List<Widget> _screens = [
     const RoomsScreen(),
     const MyBookingsScreen(),
+    const ProfileScreen(),  
   ];
 
   @override
@@ -45,6 +47,11 @@ class _MainScreenState extends State<MainScreen> {
               icon: Icon(Icons.calendar_today_outlined),
               activeIcon: Icon(Icons.calendar_today_rounded),
               label: 'Мои брони',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.person_outline),
+              activeIcon: Icon(Icons.person_rounded),
+              label: 'Профиль',
             ),
           ],
         ),
